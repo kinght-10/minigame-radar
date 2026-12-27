@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..config import infer_monetization, normalize_category
+from ..config import format_size_mb, infer_monetization, normalize_category
 from .http_utils import fetch_json
 
 APPSTORE_FEEDS = [
@@ -11,8 +11,29 @@ APPSTORE_FEEDS = [
 ]
 
 
+def _batch_lookup_sizes(app_ids: list[str]) -> dict[str, float]:
+    """Fetch exact fileSizeBytes for all iOS apps in a single iTunes Lookup API call."""
+    uniq = sorted({i for i in app_ids if i and i.isdigit()})
+    if not uniq:
+        return {}
+    sizes: dict[str, float] = {}
+    for start in range(0, len(uniq), 50):
+        chunk = uniq[start : start + 50]
+        try:
+            url = f"https://itunes.apple.com/lookup?country=cn&id={','.join(chunk)}"
+            data = fetch_json(url)
+            for res in data.get("results", []) or []:
+                tid = str(res.get("trackId") or "")
+                b = int(res.get("fileSizeBytes") or 0)
+                if tid and b > 0:
+                    sizes[tid] = round(b / (1024 * 1024), 2)
+        except Exception:
+            continue
+    return sizes
+
+
 def scrape_appstore() -> tuple[list[dict[str, Any]], list[str]]:
-    """Scrape Apple App Store CN Games RSS feeds to track App + Mini-Game dual-end hits."""
+    """Scrape Apple App Store CN Games RSS feeds + exact fileSizeBytes via iTunes Lookup."""
     records: list[dict[str, Any]] = []
     errors: list[str] = []
 
@@ -22,7 +43,6 @@ def scrape_appstore() -> tuple[list[dict[str, Any]], list[str]]:
             entries = payload.get("feed", {}).get("entry", []) or []
             for idx, entry in enumerate(entries, start=1):
                 raw_name = str(entry.get("im:name", {}).get("label") or "").strip()
-                # Strip long App Store marketing subtitles after '-' or '：' only for display lookup
                 title = raw_name.split(" - ")[0].strip()
                 app_id = str(entry.get("id", {}).get("attributes", {}).get("im:id") or idx)
                 dev = str(entry.get("im:artist", {}).get("label") or "").strip()
@@ -62,11 +82,26 @@ def scrape_appstore() -> tuple[list[dict[str, Any]], list[str]]:
                         "abstract": summary or f"iOS 中国区{prefix}第 {idx} 名",
                         "icon_url": icon,
                         "game_url": game_url,
+                        "size_mb": 0.0,
+                        "size_text": "",
+                        "size_source": "",
                         "heat_text": f"iOS{prefix} #{idx}",
                         "heat_value": heat_val,
                     }
                 )
         except Exception as exc:
             errors.append(f"appstore/{board_key}: {exc}")
+
+    # Enrich all App Store records with exact fileSizeBytes in one batch lookup
+    size_map = _batch_lookup_sizes([r["external_id"] for r in records])
+    for r in records:
+        mb = size_map.get(r["external_id"], 0.0)
+        if mb > 0:
+            r["size_mb"] = mb
+            r["size_text"] = format_size_mb(mb)
+            r["size_source"] = "measured"
+        else:
+            r["size_text"] = "未知"
+            r["size_source"] = ""
 
     return records, errors

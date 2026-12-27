@@ -15,7 +15,7 @@ from .analyzer import (
     extract_ai_tags,
     synthesize_daily_brief,
 )
-from .config import AI_DIR, BOARD_META, LLM_API_KEY, PLATFORMS, PLATFORM_MAP
+from .config import AI_DIR, BOARD_META, LLM_API_KEY, PLATFORMS, PLATFORM_MAP, classify_size_tier, format_size_mb
 from .db import MiniGameRadarDB, utc_now_iso
 from .scrapers import scrape_appstore, scrape_game4399, scrape_wechat
 
@@ -64,7 +64,7 @@ class MiniGameRadarService:
 
         jobs = [
             ("wechat", scrape_wechat),
-            ("game4399", scrape_game4399),
+            ("game4399", lambda: scrape_game4399(cached_lookup=self.db.get_cached_game)),
             ("appstore", scrape_appstore),
         ]
 
@@ -240,8 +240,17 @@ class MiniGameRadarService:
             # Check if deep curated AI analysis exists (by uid or by title match)
             has_deep_ai = uid in curated_analyses or e["title"] in curated_analyses or uid in db_cached_ai
 
+            size_mb = float(e.get("size_mb") or 0)
+            size_text = str(e.get("size_text") or "").strip() or (format_size_mb(size_mb) if size_mb > 0 else "免下载")
+            size_source = str(e.get("size_source") or "")
+            size_tier = classify_size_tier(size_mb)
+
             entry_obj = {
                 **e,
+                "size_mb": size_mb,
+                "size_text": size_text,
+                "size_source": size_source,
+                "size_tier": size_tier,
                 "platform_name": pmeta.get("name", plat_key),
                 "platform_short": pmeta.get("short", plat_key),
                 "badge_color": pmeta.get("badge_color", "#059669"),

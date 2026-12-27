@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from backend.app.analyzer import analyze_pitch_sample, build_custom_pitch, extract_ai_tags
-from backend.app.config import infer_monetization, normalize_category
+from backend.app.config import classify_size_tier, estimate_wechat_size, format_size_mb, infer_monetization, normalize_category
 from backend.app.db import MiniGameRadarDB
 from backend.app.service import MiniGameRadarService
 
@@ -20,6 +20,18 @@ class MiniGameRadarTests(unittest.TestCase):
         self.assertEqual(infer_monetization("向僵尸开炮"), "混变(IAP+IAA)")
         self.assertEqual(infer_monetization("羊了个羊：星球"), "IAA广告")
         self.assertEqual(infer_monetization("无尽冬日"), "IAP内购")
+
+    def test_size_helpers(self) -> None:
+        self.assertEqual(format_size_mb(12.51), "12.5 MB")
+        self.assertEqual(format_size_mb(2048.0), "2.00 GB")
+        self.assertEqual(classify_size_tier(18.0), "超轻 (<30MB)")
+        self.assertEqual(classify_size_tier(68.0), "轻中度 (30-150MB)")
+        self.assertEqual(classify_size_tier(512.0), "中重度 (150MB-1GB)")
+        self.assertEqual(classify_size_tier(3294.1), "重度 (>1GB)")
+        mb, txt, src = estimate_wechat_size("消除解谜", "IAA广告")
+        self.assertGreater(mb, 0)
+        self.assertIn("MB", txt)
+        self.assertEqual(src, "estimated_wechat")
 
     def test_pitch_xray_diagnostic(self) -> None:
         res = analyze_pitch_sample(

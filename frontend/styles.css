@@ -2064,3 +2064,28 @@ button, select, input { font-family: inherit; }
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
 }
+.size-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  background: #F4F4F5;
+  color: #3F3F46;
+  border: 1px solid #E4E4E7;
+  white-space: nowrap;
+}
+.size-badge.size-measured {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border-color: #BFDBFE;
+}
+.size-badge.size-estimated {
+  background: #F4F4F5;
+  color: #52525B;
+  border-color: #E4E4E7;
+}
+

@@ -179,3 +179,56 @@ def infer_monetization(title: str, board_key: str = "", category: str = "", plat
     if category == "消除解谜":
         return "IAA广告"
     return "混变(IAP+IAA)"
+
+
+SIZE_TIERS = ["超轻 (<30MB)", "轻中度 (30-150MB)", "中重度 (150MB-1GB)", "重度 (>1GB)"]
+
+
+def format_size_mb(size_mb: float) -> str:
+    """Format size in MB into human-readable MB/GB label."""
+    if size_mb <= 0:
+        return "未知"
+    if size_mb >= 1024:
+        return f"{size_mb / 1024:.2f} GB"
+    if size_mb >= 100:
+        return f"{size_mb:.0f} MB"
+    if size_mb >= 10:
+        return f"{size_mb:.1f} MB"
+    return f"{size_mb:.2f} MB"
+
+
+def classify_size_tier(size_mb: float) -> str:
+    """Classify game package size into 4 standard tiers."""
+    if size_mb <= 0:
+        return "超轻 (<30MB)"
+    if size_mb < 30:
+        return "超轻 (<30MB)"
+    if size_mb < 150:
+        return "轻中度 (30-150MB)"
+    if size_mb < 1024:
+        return "中重度 (150MB-1GB)"
+    return "重度 (>1GB)"
+
+
+def estimate_wechat_size(category: str, monetization: str = "", title: str = "") -> tuple[float, str, str]:
+    """Estimate WeChat mini-game cloud package + CDN resource footprint when apk_size=0."""
+    # WeChat mini-games enforce <=4MB main package + <=30MB subpackages + dynamic CDN assets
+    if category in ("SLG策略", "仙侠传奇RPG"):
+        mb = 128.0 if monetization == "IAP内购" else 88.0
+        return mb, f"约 {int(mb)} MB (云端分包)", "estimated_wechat"
+    if category in ("塔防割草", "放置卡牌"):
+        mb = 68.0 if monetization != "IAA广告" else 26.0
+        return mb, f"约 {int(mb)} MB (云端分包)", "estimated_wechat"
+    if category == "模拟经营":
+        mb = 56.0 if monetization != "IAA广告" else 22.0
+        return mb, f"约 {int(mb)} MB (云端分包)", "estimated_wechat"
+    if category == "棋牌桌游":
+        mb = 28.0
+        return mb, f"约 {int(mb)} MB (免下载)", "estimated_wechat"
+    if category == "休闲竞技":
+        mb = 24.0
+        return mb, f"约 {int(mb)} MB (免下载)", "estimated_wechat"
+    # 消除解谜 / 默认轻度小游戏
+    mb = 18.0 if monetization == "IAA广告" else 36.0
+    return mb, f"约 {int(mb)} MB (免下载)", "estimated_wechat"
+

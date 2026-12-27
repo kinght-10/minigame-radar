@@ -10,6 +10,7 @@
     selectedBoard: "bestsell",
     selectedCategory: "all",
     selectedMonetization: "all",
+    selectedSizeTier: "all",
     selectedSignal: "all",
     selectedTag: "",
     searchQuery: "",
@@ -203,6 +204,13 @@
       `<button class="pill-btn ${state.selectedMonetization === "all" ? "active" : ""}" data-mon="all">全部变现</button>`,
       ...mons.map((m) => `<button class="pill-btn ${state.selectedMonetization === m ? "active" : ""}" data-mon="${esc(m)}">${esc(m)}</button>`),
     ].join("");
+
+    // 5. Size tier pills
+    const sizeTiers = ["超轻 (<30MB)", "轻中度 (30-150MB)", "中重度 (150MB-1GB)", "重度 (>1GB)"];
+    $("size-pills").innerHTML = [
+      `<button class="pill-btn ${state.selectedSizeTier === "all" ? "active" : ""}" data-size="all">全部大小</button>`,
+      ...sizeTiers.map((s) => `<button class="pill-btn ${state.selectedSizeTier === s ? "active" : ""}" data-size="${esc(s)}">${esc(s)}</button>`),
+    ].join("");
   }
 
   function getFilteredEntries() {
@@ -214,6 +222,7 @@
       if (state.selectedPlatform !== "all" && state.selectedBoard !== "all" && e.board_key !== state.selectedBoard) return false;
       if (state.selectedCategory !== "all" && e.category !== state.selectedCategory) return false;
       if (state.selectedMonetization !== "all" && e.monetization !== state.selectedMonetization) return false;
+      if (state.selectedSizeTier !== "all" && e.size_tier !== state.selectedSizeTier) return false;
       if (state.selectedTag && !(e.ai_tags || []).includes(state.selectedTag)) return false;
 
       if (state.selectedSignal === "starred" && !state.watchlist.has(e.game_uid)) return false;
@@ -222,7 +231,7 @@
       if (state.selectedSignal === "newgame" && !e.is_new_board && e.delta_status !== "new") return false;
 
       if (q) {
-        const hay = `${e.title} ${e.developer} ${e.category} ${e.sub_category} ${e.monetization} ${(e.ai_tags || []).join(" ")} ${e.abstract}`.toLowerCase();
+        const hay = `${e.title} ${e.developer} ${e.category} ${e.sub_category} ${e.monetization} ${e.size_text || ""} ${(e.ai_tags || []).join(" ")} ${e.abstract}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -230,6 +239,10 @@
 
     if (state.sortBy === "ai_score") {
       list.sort((a, b) => (b.ai_score || 0) - (a.ai_score || 0) || a.rank_pos - b.rank_pos);
+    } else if (state.sortBy === "size_asc") {
+      list.sort((a, b) => (a.size_mb || 999999) - (b.size_mb || 999999) || a.rank_pos - b.rank_pos);
+    } else if (state.sortBy === "size_desc") {
+      list.sort((a, b) => (b.size_mb || 0) - (a.size_mb || 0) || a.rank_pos - b.rank_pos);
     } else if (state.sortBy === "delta") {
       list.sort((a, b) => (b.rank_delta || 0) - (a.rank_delta || 0) || a.rank_pos - b.rank_pos);
     } else if (state.sortBy === "streak") {
@@ -238,6 +251,16 @@
       list.sort((a, b) => a.rank_pos - b.rank_pos || (b.ai_score || 0) - (a.ai_score || 0));
     }
     return list;
+  }
+
+  function renderSizeBadge(e) {
+    const txt = e.size_text || "免下载";
+    const isMeasured = e.size_source === "measured";
+    const cls = isMeasured ? "size-measured" : "size-estimated";
+    const tip = isMeasured
+      ? "官方实测安装包/资源大小"
+      : "微信小游戏免下载（首包≤4MB，含分包与云端资源量级估算）";
+    return `<span class="size-badge ${cls}" title="${esc(tip)}">📦 ${esc(txt)}</span>`;
   }
 
   function renderRankings() {
@@ -303,6 +326,7 @@
                     <span>${esc(e.developer || "小游戏团队")}</span>
                     <span>·</span>
                     <span>${esc(e.sub_category || e.category)}</span>
+                    ${renderSizeBadge(e)}
                   </div>
                   <div class="book-tags-row">${tagsHtml}</div>
                 </div>
@@ -532,6 +556,7 @@
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
             <span class="genre-pill">${esc(entry.category)}</span>
             <span class="mon-badge ${monBadgeClass(entry.monetization)}">${esc(entry.monetization)}</span>
+            ${renderSizeBadge(entry)}
             ${isDeep ? `<span class="deep-ai-badge">AI 深度爆火精析</span>` : `<span class="tag-pill">规则引擎拆解</span>`}
           </div>
           <div style="font-size:12.5px;color:#52525B;">开发/发行：${esc(entry.developer || "微信小游戏生态")} · 细分玩法：${esc(entry.sub_category || entry.category)}</div>
@@ -702,6 +727,15 @@
       const monBtn = t.closest("[data-mon]");
       if (monBtn) {
         state.selectedMonetization = monBtn.dataset.mon;
+        renderFilterPills();
+        renderRankings();
+        return;
+      }
+
+      // Size tier pill
+      const sizeBtn = t.closest("[data-size]");
+      if (sizeBtn) {
+        state.selectedSizeTier = sizeBtn.dataset.size;
         renderFilterPills();
         renderRankings();
         return;

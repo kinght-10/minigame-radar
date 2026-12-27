@@ -4,7 +4,7 @@ import json
 import re
 from typing import Any
 
-from ..config import KNOWN_GAME_OVERRIDES, infer_monetization, normalize_category
+from ..config import KNOWN_GAME_OVERRIDES, estimate_wechat_size, format_size_mb, infer_monetization, normalize_category
 from .http_utils import fetch_text
 
 NEXT_DATA_RE = re.compile(r'<script[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
@@ -56,6 +56,14 @@ def _normalize_item(item: dict[str, Any], board_key: str, rank_pos: int, channel
     monetization = infer_monetization(title, board_key=board_key, category=category, platform="wechat")
     sub_genre = KNOWN_GAME_OVERRIDES.get(title, {}).get("sub_genre") or (raw_tags[0] if raw_tags else category)
 
+    raw_bytes = int(str(item.get("apk_size") or "0").strip() or "0")
+    if raw_bytes > 0:
+        size_mb = round(raw_bytes / (1024 * 1024), 2)
+        size_text = format_size_mb(size_mb)
+        size_source = "measured"
+    else:
+        size_mb, size_text, size_source = estimate_wechat_size(category, monetization, title)
+
     # Synthetic normalized heat index derived from official rank position
     heat_val = round(max(10.0, 100.0 - (rank_pos - 1) * 2.4), 1)
     heat_prefix = {
@@ -81,6 +89,9 @@ def _normalize_item(item: dict[str, Any], board_key: str, rank_pos: int, channel
         "abstract": intro or f"{sub_genre} · 微信小游戏{heat_prefix}热门在榜作品",
         "icon_url": icon,
         "game_url": f"https://sj.qq.com/appdetail/{pkg}",
+        "size_mb": size_mb,
+        "size_text": size_text,
+        "size_source": size_source,
         "heat_text": f"{heat_prefix} #{rank_pos}",
         "heat_value": heat_val,
     }

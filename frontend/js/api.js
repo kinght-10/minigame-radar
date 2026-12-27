@@ -217,7 +217,7 @@ const RadarAPI = (() => {
   }
 
   function exportCSVBlob(entries, filename) {
-    const header = ["日期", "平台", "榜单", "排名", "日涨跌", "连霸天数", "游戏名", "厂商", "玩法分类", "变现模式", "爆火机制标签", "AI爆火分", "链接"];
+    const header = ["日期", "平台", "榜单", "排名", "日涨跌", "连霸天数", "游戏名", "厂商", "玩法分类", "变现模式", "游戏大小", "爆火机制标签", "AI爆火分", "链接"];
     const escapeCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = [header.map(escapeCell).join(",")];
     entries.forEach((e) => {
@@ -225,7 +225,7 @@ const RadarAPI = (() => {
       rows.push(
         [
           e.snapshot_date, e.platform_name, e.board_name, e.rank_pos, deltaStr, e.streak_days || 1,
-          e.title, e.developer, e.category, e.monetization, (e.ai_tags || []).join(" / "),
+          e.title, e.developer, e.category, e.monetization, e.size_text || "-", (e.ai_tags || []).join(" / "),
           e.ai_score, e.game_url,
         ].map(escapeCell).join(",")
       );

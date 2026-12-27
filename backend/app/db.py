@@ -55,6 +55,9 @@ class MiniGameRadarDB:
                     abstract TEXT NOT NULL DEFAULT '',
                     icon_url TEXT NOT NULL DEFAULT '',
                     game_url TEXT NOT NULL DEFAULT '',
+                    size_mb REAL NOT NULL DEFAULT 0,
+                    size_text TEXT NOT NULL DEFAULT '',
+                    size_source TEXT NOT NULL DEFAULT '',
                     first_seen_date TEXT NOT NULL,
                     last_seen_date TEXT NOT NULL,
                     updated_at TEXT NOT NULL
@@ -104,6 +107,19 @@ class MiniGameRadarDB:
                 );
                 """
             )
+            # Safe schema migration for existing SQLite files persisted on data branch
+            cols = {row["name"] for row in conn.execute("PRAGMA table_info(games)").fetchall()}
+            if "size_mb" not in cols:
+                conn.execute("ALTER TABLE games ADD COLUMN size_mb REAL NOT NULL DEFAULT 0")
+            if "size_text" not in cols:
+                conn.execute("ALTER TABLE games ADD COLUMN size_text TEXT NOT NULL DEFAULT ''")
+            if "size_source" not in cols:
+                conn.execute("ALTER TABLE games ADD COLUMN size_source TEXT NOT NULL DEFAULT ''")
+
+    def get_cached_game(self, game_uid: str) -> dict[str, Any] | None:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM games WHERE game_uid = ?", (game_uid,)).fetchone()
+            return dict(row) if row else None
 
     def upsert_games_and_snapshots(
         self,
@@ -130,8 +146,9 @@ class MiniGameRadarDB:
                     INSERT INTO games (
                         game_uid, platform, external_id, title, developer,
                         raw_category, sub_category, category, monetization, tags_json,
-                        abstract, icon_url, game_url, first_seen_date, last_seen_date, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        abstract, icon_url, game_url, size_mb, size_text, size_source,
+                        first_seen_date, last_seen_date, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(game_uid) DO UPDATE SET
                         title = CASE WHEN excluded.title != '' THEN excluded.title ELSE games.title END,
                         developer = CASE WHEN excluded.developer != '' THEN excluded.developer ELSE games.developer END,
@@ -143,6 +160,9 @@ class MiniGameRadarDB:
                         abstract = CASE WHEN excluded.abstract != '' THEN excluded.abstract ELSE games.abstract END,
                         icon_url = CASE WHEN excluded.icon_url != '' THEN excluded.icon_url ELSE games.icon_url END,
                         game_url = CASE WHEN excluded.game_url != '' THEN excluded.game_url ELSE games.game_url END,
+                        size_mb = CASE WHEN excluded.size_mb > 0 THEN excluded.size_mb ELSE games.size_mb END,
+                        size_text = CASE WHEN excluded.size_text != '' THEN excluded.size_text ELSE games.size_text END,
+                        size_source = CASE WHEN excluded.size_source != '' THEN excluded.size_source ELSE games.size_source END,
                         last_seen_date = excluded.last_seen_date,
                         updated_at = excluded.updated_at
                     """,
@@ -160,6 +180,9 @@ class MiniGameRadarDB:
                         r.get("abstract", ""),
                         r.get("icon_url", ""),
                         r.get("game_url", ""),
+                        float(r.get("size_mb", 0) or 0),
+                        str(r.get("size_text", "") or ""),
+                        str(r.get("size_source", "") or ""),
                         snapshot_date,
                         snapshot_date,
                         ts,
@@ -244,7 +267,7 @@ class MiniGameRadarDB:
                     rs.game_uid, rs.heat_text, rs.heat_value, rs.captured_at,
                     g.external_id, g.title, g.developer, g.raw_category, g.sub_category,
                     g.category, g.monetization, g.tags_json, g.abstract, g.icon_url,
-                    g.game_url, g.first_seen_date, g.last_seen_date
+                    g.game_url, g.size_mb, g.size_text, g.size_source, g.first_seen_date, g.last_seen_date
                 FROM rank_snapshots rs
                 JOIN games g ON g.game_uid = rs.game_uid
                 WHERE rs.snapshot_date = ?
